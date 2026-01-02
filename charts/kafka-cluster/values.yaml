@@ -1,0 +1,70 @@
+# Default values for kafka-cluster.
+
+replicaCount: 3
+
+image:
+  repository: 10.175.232.21:31030/infra/kafka-custom # You should build the image from the root Dockerfile and push it here
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: "latest"
+
+serviceAccount:
+  create: true
+  name: ""
+
+kafka:
+  # extracted from docker-compose.yml
+  clusterId: "pVa7rPvxQ_GCzRjH4hURug"
+  heapOpts: "-Xmx1G -Xms1G"
+  
+  ports:
+    client: 9092
+    controller: 9093
+    interBroker: 29092
+  
+  persistence:
+    enabled: true
+    storageClassName: "" # Use default
+    size: 10Gi
+    mountPath: /tmp/kraft-combined-logs
+
+connect:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: 10.175.232.21:31030/infra/kafka-connect-custom
+    tag: "latest"
+    pullPolicy: IfNotPresent
+  service:
+    port: 8083
+  config:
+    group.id: connect-cluster
+    offset.storage.topic: connect-offsets
+    config.storage.topic: connect-configs
+    status.storage.topic: connect-status
+    key.converter: org.apache.kafka.connect.json.JsonConverter
+    value.converter: org.apache.kafka.connect.json.JsonConverter
+    internal.key.converter: org.apache.kafka.connect.json.JsonConverter
+    internal.value.converter: org.apache.kafka.connect.json.JsonConverter
+    rest.advertised.host.name: "INTERNAL_POD_IP" # Will be replaced by POD_IP in deployment
+    plugin.path: /usr/share/java,/usr/share/confluent-hub-components
+
+ui:
+  enabled: true
+  image:
+    repository: provectuslabs/kafka-ui
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: NodePort
+    port: 8080
+    targetPort: 8080
+    nodePort: 30080
+  
+  # Configure Clusters for UI
+  clusters:
+    - name: local-cluster
+      bootstrapServers: "INTERNAL" # Replaced by template with internal cluster headless service
+      kafkaConnect:
+        - name: kafka-connect
+          address: "http://kafka-connect:8083" # Service name will be defined in templates
